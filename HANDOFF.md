@@ -1,9 +1,53 @@
 # PageWright - Implementation Handoff
 
-> **Superseded (2026-11-26).** The priorities below are done or have been
-> replaced. For current state read [`HANDOFF-PlaneCraft.md`](HANDOFF-PlaneCraft.md)
-> and the status line at the top of [`PLAN.md`](PLAN.md). The working
-> practices further down still apply.
+## Handoff 2026-12-03 (read this first)
+
+**State.** `main` at the page-stitching commit `a89ae82`, level with
+`origin` (GitHub) and `nas` (`//pi-nas/shared/GitRepositories/pagewright.git`).
+Suite: 732 passed, 1 skipped (`python -m pytest tests/`). The status
+line at the top of [`PLAN.md`](PLAN.md) is current.
+
+**Last work: page stitching** (PLAN 16.49, from
+[`REQUEST-PageStitching.md`](REQUEST-PageStitching.md), raised by
+ModelCraft). Two page images join into one, page B placed by hand in
+page A's frame, checked by a known length across the seam.
+- `core/stitch.py` (Qt-free), `jobs.stitch`, `pagewright stitch`
+  (`--offset`, `--angle`, `--turn-a/-b`, `--trim`, `--check AX AY BX BY
+  LEN`, `--dpi`/`--mm-per-px`, `--from FILE`), and Tools > Stitch
+  Pages (`ui/stitch_dialog.py`).
+- Output is the image plus `<out>.stitch.json` (pages, placement,
+  trim, scale, checks, page-to-output matrices).
+- Proven on the Pogo p16 + p17 scans in `D:\Projects\Airplanes\OwlRacer`:
+  dx = 1624 reproduces the hand-made `p16-17-spread.png` pixel for
+  pixel, and the 5.00 in scale bar reads 127.00 mm. That regression
+  test skips where the scans are absent.
+
+**Not yet verified:** the Stitch Pages dialog has only been driven by
+tests and an offscreen render. Robert should try it by hand in the
+running app (drag, arrow keys, `[` `]`, Measure Across Seam, Save,
+Open Stitch File) before relying on it.
+
+**Next, if wanted** (the brief's deferred items): more than two pages,
+top-to-bottom joins, and the virtual-spread option. Otherwise the
+plan-to-parts pipeline (PLAN 16.6 onward) continues.
+
+**PlaneCraft.** `planecraft/` is untracked and git-ignored, kept on
+disk only. It stays off GitHub until ModelCraft has a remote. Don't
+re-add it. [`HANDOFF-PlaneCraft.md`](HANDOFF-PlaneCraft.md) describes
+it as of 2026-11-13.
+
+**Copies.** A working copy is also at `F:\PageWright`. On that drive
+(exFAT) git reports "dubious ownership". Run
+`git config --global --add safe.directory F:/PageWright` once before
+using git there.
+
+**Windows gotcha from this session:** a Python text-mode write turns
+LF files into CRLF. Use the Edit tool or `newline=''`.
+
+---
+
+*Everything below is the 2026-08-06 handoff. Its priorities are done
+or replaced, but its working practices still apply.*
 
 Written 2026-08-06 for the next working session (any model). Read this
 plus PLAN.md sections 13-15 before coding. PLAN.md holds the designs;
