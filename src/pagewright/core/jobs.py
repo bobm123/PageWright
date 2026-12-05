@@ -1099,3 +1099,65 @@ def stitch(path_a, path_b, out_path, placement=None, trim=None,
     return StitchJobResult(out_path, side, result.size, placement,
                            result.a_origin, done, tolerance)
 
+
+
+# ----- straighten ---------------------------------------------------------
+
+class StraightenJobResult(object):
+    """What `straighten` wrote: the file, its (w, h) and the angle
+    used, in degrees clockwise."""
+
+    def __init__(self, out_path, size, angle_deg):
+        self.out_path = out_path
+        self.size = size
+        self.angle_deg = angle_deg
+
+
+def straighten(path, out_path, angle_deg=None, line=None, progress=None):
+    """Rotate a page image by a small angle and write the result.
+
+    Give `angle_deg` (clockwise positive), or `line`: two points
+    ((x1, y1), (x2, y2)) in the image's pixels on a line that should be
+    level or upright, which is turned to the nearer of the two. The
+    canvas grows so nothing is cut off; the scale does not change.
+    """
+    import cv2
+    from . import straighten as sg
+    if not path or not os.path.isfile(path):
+        raise JobError("file not found: %s" % (path,))
+    if not out_path:
+        raise JobError("no output file given")
+    if (os.path.normcase(os.path.abspath(out_path))
+            == os.path.normcase(os.path.abspath(path))):
+        raise JobError("the output would overwrite the source: %s"
+                       % out_path)
+    if not out_path.lower().endswith(IMAGE_EXTS):
+        raise JobError("the output must be an image (%s): %s"
+                       % (", ".join(IMAGE_EXTS), out_path))
+    if (angle_deg is None) == (line is None):
+        raise JobError("give an angle, or a line to level, not both")
+    if line is not None:
+        try:
+            angle_deg = sg.levelling_angle(line[0], line[1])
+        except ValueError as exc:
+            raise JobError("the line to level: %s" % exc)
+    try:
+        img = image_io.load_image(path).data
+    except IOError as exc:
+        raise JobError(str(exc))
+    if progress:
+        progress("turning %s by %+.3f deg" % (os.path.basename(path),
+                                              angle_deg))
+    out, _m = sg.straighten(img, angle_deg)
+    parent = os.path.dirname(out_path)
+    try:
+        if parent and not os.path.isdir(parent):
+            os.makedirs(parent)
+        if not cv2.imwrite(out_path, out):
+            raise IOError("the image encoder refused it")
+    except (IOError, OSError) as exc:
+        raise JobError("cannot write %s: %s" % (out_path, exc))
+    if progress:
+        progress("wrote %s" % os.path.basename(out_path))
+    return StraightenJobResult(out_path, (out.shape[1], out.shape[0]),
+                               angle_deg)

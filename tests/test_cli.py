@@ -581,3 +581,46 @@ def test_stitch_will_not_overwrite_a_source_page(tmp_path):
     code, _, stderr = _run(["stitch", pa, pb, "-o", pa])
     assert code == cli.EXIT_ERROR
     assert "overwrite" in stderr
+
+
+# ----- straighten ---------------------------------------------------------
+
+def _skewed_page(tmp_path):
+    """A page with a bar from (20, 40) to (120, 44): 2.29 deg clockwise."""
+    np = pytest.importorskip("numpy")
+    cv2 = pytest.importorskip("cv2")
+    img = np.full((80, 140, 3), 255, np.uint8)
+    cv2.line(img, (20, 40), (120, 44), (0, 0, 0), 2, cv2.LINE_AA)
+    fp = str(tmp_path / "skew.png")
+    cv2.imwrite(fp, img)
+    return fp
+
+
+def test_straighten_by_an_angle_writes_a_larger_copy(tmp_path):
+    src, dst = _skewed_page(tmp_path), str(tmp_path / "s.png")
+    code, out, _ = _run(["straighten", src, "--angle", "-2.29", "-o", dst])
+    assert code == cli.EXIT_OK
+    assert "2.290 deg counter-clockwise" in out
+    np = pytest.importorskip("numpy")
+    cv2 = pytest.importorskip("cv2")
+    got = cv2.imread(dst)
+    assert got.shape[1] > 140 and got.shape[0] > 80
+
+
+def test_straighten_by_a_line_levels_it(tmp_path):
+    src, dst = _skewed_page(tmp_path), str(tmp_path / "s.png")
+    code, out, _ = _run(["straighten", src, "--line", "20", "40", "120",
+                         "44", "-o", dst, "-q"])
+    assert code == cli.EXIT_OK and out == ""
+    np = pytest.importorskip("numpy")
+    cv2 = pytest.importorskip("cv2")
+    ys, xs = np.nonzero(cv2.imread(dst, cv2.IMREAD_GRAYSCALE) < 128)
+    left, right = xs < xs.mean(), xs >= xs.mean()
+    assert abs(ys[left].mean() - ys[right].mean()) < 0.3
+
+
+def test_straighten_will_not_overwrite_its_source(tmp_path):
+    src = _skewed_page(tmp_path)
+    code, _, stderr = _run(["straighten", src, "--angle", "1", "-o", src])
+    assert code == cli.EXIT_ERROR
+    assert "overwrite" in stderr

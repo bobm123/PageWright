@@ -9,11 +9,11 @@ A desktop GUI tool for tracing the outlines of objects in photographs and export
 > on 2026-07-22 to serve as the unified studio shell (see section 13).
 > **Status (2026-11-26):** Phases 0-7 complete (carried over from
 > TraceImage); studio hub (Trace / Flatten / Scale / OCR, multi-page
-> jobs, PDF import) and the headless CLI (section 16.1, ten
+> jobs, PDF import) and the headless CLI (section 16.1, eleven
 > subcommands) are built. Current work is the plan-to-parts pipeline
 > (sections 16.6 onward): notches, nesting, edge tracing, hints,
 > cross-checks, arcs, and PlaneCraft placement. Page stitching is
-> built (section 16.49). 732 tests pass.
+> built (section 16.49), and page straightening (16.50). 753 tests pass.
 
 ---
 
@@ -2729,3 +2729,48 @@ subcommand, `ui/stitch_dialog.py` (Tools > Stitch Pages).
 
 Not done, as the brief asked: more than two pages, top-to-bottom
 joins, and the virtual-spread option.
+
+## 16.50  Straighten: turn a page by a small angle (2026-12-05)
+
+Asked for while scanning the Jabberwink plan, an 11 x 17 in sheet in
+two flatbed passes. A flatbed scan needs no flattening, but the first
+half lay 0.9 deg askew, and until now the only rotations were quarter
+turns and page B's angle inside Stitch Pages. Nothing could turn page
+A, so its skew went into the joined sheet. Straighten is a tool of its
+own, independent of stitching: it is as useful before tracing a single
+page.
+
+**The angle is given or read off a line, never searched for.** The
+same rule as 16.49, for a similar reason. On `Scan20261205_0093.png`
+the frame reads 0.86 to 0.90 deg, but the long lines of the drawing
+itself read -2.3, -3.2 and +4.7 deg: a tapered wing and a fuselage
+side. "The commonest long line" is not the page's skew on a plan. So
+the user says which line is square: two clicks on the frame or a
+datum line (`--line X1 Y1 X2 Y2`), turned to the nearer of level and
+upright, or the angle outright (`--angle`).
+
+**In the dialog the page turns under fixed guide lines.** The grid is
+drawn in viewport pixels, so it stays level while the page rotates and
+zooms beneath it; that is how the eye judges the last tenth of a
+degree. The two clicks are kept in the page's own pixels, so Level a
+Line gives the page's whole skew however far it has already been
+turned, and doing it twice does not turn it twice.
+
+**The canvas grows; the scale does not change.** Corners are filled
+white, nothing is cropped, and the source is never overwritten (the
+dialog offers `<name>-straight.png`). Bicubic resampling, once.
+
+Measured: the frame's right edge on 0093, (1468, 2121) to (1500, 76),
+gives -0.896 deg, and on 0094 -0.226 deg; a copy turned 0.88 deg has
+its frame and long horizontals within 0.1 deg of square.
+
+Conventions as 16.49: file pixels with centres on integers, angles
+positive clockwise on screen. `test_ui_straighten.py` checks the view
+and the saved image turn the same way.
+
+Code: `core/straighten.py` (Qt-free), `jobs.straighten`, the
+`straighten` subcommand, `ui/straighten_dialog.py` (Tools >
+Straighten Page).
+
+Not done: finding the angle automatically, and straightening inside
+the Pages panel (the result is a new file, opened on request).

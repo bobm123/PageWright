@@ -18,6 +18,7 @@ drift.
     pagewright export-recipe parts.tiproj.json --thickness 1/16in
     pagewright import-dxf former.dxf -o former.tiproj.json
     pagewright stitch p16.png p17.png --offset 1624 147 -o spread.png
+    pagewright straighten scan.png --angle -0.9 -o scan-straight.png
 
 Qt is never imported here. `main.py` dispatches to this module BEFORE it
 touches PySide6, so these commands run on a machine with no display.
@@ -40,7 +41,7 @@ EXIT_ERROR = 1
 # decide between CLI and GUI, so a new command only needs adding here.
 COMMANDS = ("info", "tile", "export-svg", "import-svg",
             "flatten", "ocr", "find-parts", "export-recipe",
-            "import-dxf", "stitch")
+            "import-dxf", "stitch", "straighten")
 
 
 def _add_scale_flags(parser):
@@ -355,6 +356,27 @@ def build_parser():
     scale.add_argument("--mm-per-px", type=float, metavar="MM",
                        help="both pages' scale, directly")
     p_st.add_argument("-q", "--quiet", action="store_true",
+                      help="only report errors")
+
+    p_sg = subs.add_parser(
+        "straighten", help="rotate a page image by a small angle",
+        description="Turn a page that was scanned or photographed "
+                    "askew and write the result as a new image. Give "
+                    "the angle, or a line on the page that should be "
+                    "level or upright. The canvas grows so nothing is "
+                    "cut off; the scale does not change.")
+    p_sg.add_argument("page", metavar="PAGE", help="the image to turn")
+    p_sg.add_argument("-o", "--out", metavar="FILE", required=True,
+                      help="the straightened image")
+    how = p_sg.add_mutually_exclusive_group(required=True)
+    how.add_argument("--angle", type=float, metavar="DEG",
+                     help="rotate by DEG, clockwise positive")
+    how.add_argument("--line", nargs=4, type=float,
+                     metavar=("X1", "Y1", "X2", "Y2"),
+                     help="two points, in the page's pixels, on a line "
+                          "that should be level or upright; it is "
+                          "turned to whichever is nearer")
+    p_sg.add_argument("-q", "--quiet", action="store_true",
                       help="only report errors")
     return parser
 
@@ -694,12 +716,30 @@ def _cmd_stitch(args, out, err):
     return EXIT_OK
 
 
+def _cmd_straighten(args, out, err):
+    line = None
+    if args.line:
+        x1, y1, x2, y2 = args.line
+        line = ((x1, y1), (x2, y2))
+    result = jobs.straighten(args.page, args.out, angle_deg=args.angle,
+                             line=line,
+                             progress=_progress_to(err, args.quiet))
+    if not args.quiet:
+        w, h = result.size
+        a = result.angle_deg
+        out.write("%s -> %s  (%d x %d px), turned %.3f deg %s\n"
+                  % (os.path.basename(args.page), result.out_path, w, h,
+                     abs(a), "clockwise" if a >= 0 else "counter-clockwise"))
+    return EXIT_OK
+
+
 _HANDLERS = {"info": _cmd_info, "tile": _cmd_tile,
              "export-svg": _cmd_export_svg, "import-svg": _cmd_import_svg,
              "flatten": _cmd_flatten, "ocr": _cmd_ocr,
              "find-parts": _cmd_find_parts,
              "export-recipe": _cmd_export_recipe,
-             "import-dxf": _cmd_import_dxf, "stitch": _cmd_stitch}
+             "import-dxf": _cmd_import_dxf, "stitch": _cmd_stitch,
+             "straighten": _cmd_straighten}
 
 
 def _hint(exc):

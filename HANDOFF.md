@@ -1,13 +1,22 @@
 # PageWright - Implementation Handoff
 
-## Handoff 2026-12-03 (read this first)
+## Handoff 2026-12-05 (read this first)
 
-**State.** `main` at the page-stitching commit `a89ae82`, level with
-`origin` (GitHub) and `nas` (`//pi-nas/shared/GitRepositories/pagewright.git`).
-Suite: 732 passed, 1 skipped (`python -m pytest tests/`). The status
+**State.** `main` holds page stitching and, newest, page straightening.
+Check `git status -sb` against `origin` (GitHub) and `nas`
+(`//pi-nas/shared/GitRepositories/pagewright.git`).
+Suite: 753 passed, 1 skipped (`python -m pytest tests/`). The status
 line at the top of [`PLAN.md`](PLAN.md) is current.
 
-**Last work: page stitching** (PLAN 16.49, from
+**Last work: Straighten Page** (PLAN 16.50), a tool of its own:
+`core/straighten.py`, `jobs.straighten`, `pagewright straighten`
+(`--angle DEG` clockwise positive, or `--line X1 Y1 X2 Y2`), and
+Tools > Straighten Page (`ui/straighten_dialog.py`). Built for the
+Jabberwink plan in `D:\Projects\ClaudeSessions\ModelCraft\sample\Jabberwink`:
+two flatbed halves of an 11 x 17 in sheet, `Scan20261205_0093.png`
+(0.9 deg askew) and `_0094.png` (0.2 deg), still to be stitched.
+
+**Before that: page stitching** (PLAN 16.49, from
 [`REQUEST-PageStitching.md`](REQUEST-PageStitching.md), raised by
 ModelCraft). Two page images join into one, page B placed by hand in
 page A's frame, checked by a known length across the seam.
@@ -22,8 +31,8 @@ page A's frame, checked by a known length across the seam.
   pixel, and the 5.00 in scale bar reads 127.00 mm. That regression
   test skips where the scans are absent.
 
-**Not yet verified:** the Stitch Pages dialog has only been driven by
-tests and an offscreen render. Robert should try it by hand in the
+**Not yet verified:** the Stitch Pages and Straighten Page dialogs
+have only been driven by tests and an offscreen render. Robert should try it by hand in the
 running app (drag, arrow keys, `[` `]`, Measure Across Seam, Save,
 Open Stitch File) before relying on it.
 

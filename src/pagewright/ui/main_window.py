@@ -17,8 +17,8 @@ edit sink, the bounding-box / tile-grid overlays and the status readouts.
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QDialog, QDockWidget, QInputDialog, QLabel, QMainWindow, QMessageBox,
-    QStackedWidget, QVBoxLayout, QWidget,
+    QDialog, QDockWidget, QFrame, QInputDialog, QLabel, QMainWindow,
+    QMessageBox, QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from ..core import calibration as calib
@@ -176,7 +176,18 @@ class MainWindow(QMainWindow):
         layout.addStretch(1)
 
         panel.setLayout(layout)
-        dock.setWidget(panel)
+        # The three panels together are taller than a 1080p screen. In
+        # the dock directly, their height became the window's minimum
+        # and it could not be made shorter; scrolled, it can.
+        scroll = QScrollArea(dock)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setWidget(panel)
+        scroll.setMinimumWidth(panel.minimumSizeHint().width()
+                               + scroll.verticalScrollBar()
+                               .sizeHint().width())
+        dock.setWidget(scroll)
         self.addDockWidget(Qt.RightDockWidgetArea, dock)
         self._dock = dock                  # hidden while the dewarp stage is up
         self._dock_was_visible = True
@@ -1763,6 +1774,23 @@ class MainWindow(QMainWindow):
             path_a = None
         dlg = StitchDialog(self, path_a=path_a,
                            mm_per_px=self.project.calibration.mm_per_pixel)
+        dlg.exec()
+        if dlg.opened_path:
+            self.open_path(dlg.opened_path)
+
+    def straighten_page(self):
+        """Tools > Straighten Page: turn a scan that lay askew.
+
+        The current image, if there is one, is offered as the page.
+        Saving writes a new image and opens it on request."""
+        import os
+        from ..core.jobs import IMAGE_EXTS
+        from .straighten_dialog import StraightenDialog
+        path = self.project.source_image_path
+        if not (path and os.path.isfile(path)
+                and path.lower().endswith(IMAGE_EXTS)):
+            path = None
+        dlg = StraightenDialog(self, path=path)
         dlg.exec()
         if dlg.opened_path:
             self.open_path(dlg.opened_path)

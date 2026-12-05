@@ -717,3 +717,15 @@ def test_a_blank_sheet_says_so_rather_than_adding_nothing(tmp_path,
     w.find_parts()
     assert seen.get("t") == "Find Parts"
     assert "seeds" in seen.get("x", "")
+
+
+def test_the_window_can_be_made_shorter_than_its_side_panel():
+    """The Pages, Objects and Tiling panels together are over 1100 px
+    tall. Directly in the dock that was the window's minimum height,
+    taller than a 1080p screen, so it could not be resized vertically.
+    The side panel scrolls instead."""
+    w = _window()
+    assert w.minimumSizeHint().height() < 700
+    w.resize(1200, 640)
+    assert w.height() == 640
+    assert w.tiling_panel.isVisibleTo(w._dock)       # still in the dock

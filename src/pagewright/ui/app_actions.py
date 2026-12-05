@@ -133,6 +133,12 @@ def build_actions(w):
         "crosses the seam.")
     w.act_stitch.triggered.connect(w.stitch_pages)
 
+    w.act_straighten = QAction("Strai&ghten Page…", w)
+    w.act_straighten.setToolTip(
+        "Rotate a page image by a small angle - a scan that lay a "
+        "little askew - and save it as a new image.")
+    w.act_straighten.triggered.connect(w.straighten_page)
+
     w.act_find_parts = QAction("&Find Parts", w)
     w.act_find_parts.setToolTip(
         "Trace every closed outline on the sheet at once, with no "
@@ -314,6 +320,7 @@ def build_menus(w):
     m_tools.addAction(w.act_tool_ocr)
     m_tools.addSeparator()
     m_tools.addAction(w.act_dewarp)
+    m_tools.addAction(w.act_straighten)
     m_tools.addAction(w.act_stitch)
     m_tools.addAction(w.act_calibrate)
     m_tools.addAction(w.act_measure)
