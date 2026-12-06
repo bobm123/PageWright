@@ -244,7 +244,9 @@ class ExportController:
         names = [n for n, _r in rects]
         stem = os.path.splitext(
             os.path.basename(w._loaded.path or "tile"))[0] + "_tile"
-        entries = w.add_derived_pages(imgs, stem, names=names)
+        entries = w.add_derived_pages(
+            imgs, stem, names=names,
+            mm_per_px=w.project.calibration.mm_per_pixel)
         w.statusBar().showMessage(
             "Added %d tile page(s) to the job." % len(entries), 6000)
 

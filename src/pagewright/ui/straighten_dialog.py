@@ -8,8 +8,10 @@ Line, then click two points on a line that should be level or upright
 (the drawing's frame, a datum line). The line is turned to whichever
 of the two is nearer.
 
-Save writes a new image through `jobs.straighten`, the same code the
-`straighten` subcommand runs. The original is never overwritten.
+Add as Page puts the straightened page into the job, after the page
+it came from; Save writes it to a file of your choosing. Both go
+through `jobs.straighten`, the same code the `straighten` subcommand
+runs. The original is never overwritten.
 
 Angles are positive clockwise on screen, as in core/straighten.py and
 Qt's `setRotation`.
@@ -86,14 +88,16 @@ class _View(QGraphicsView):
 class StraightenDialog(QDialog):
     """Turn a page until it is square and write it as a new image.
 
-    After exec(), `opened_path` is the saved image if the user asked
-    to open it, else None."""
+    After exec(), `page_path` is the straightened image if the user
+    chose Add as Page, and `opened_path` the saved one if they asked
+    to open it; else None."""
 
     def __init__(self, parent=None, path=None):
         super().__init__(parent)
         self.setWindowTitle("Straighten Page")
         self.resize(1200, 800)
         self.opened_path = None
+        self.page_path = None
         self._path = None
         self._picking = False
         self._first = None             # first click, in the page's pixels
@@ -139,6 +143,11 @@ class StraightenDialog(QDialog):
         self._readout = QLabel("", self)
         self._readout.setWordWrap(True)
 
+        btn_page = QPushButton("Add as Page", self)
+        btn_page.setToolTip("Add the straightened page to the job, "
+                            "after the page it came from")
+        btn_page.setDefault(True)
+        btn_page.clicked.connect(self._add_page)
         btn_save = QPushButton("Save…", self)
         btn_save.clicked.connect(self._save)
         btn_close = QPushButton("Close", self)
@@ -156,6 +165,7 @@ class StraightenDialog(QDialog):
         col.addWidget(btn_level)
         col.addWidget(self._readout)
         col.addStretch(1)
+        col.addWidget(btn_page)
         col.addWidget(btn_save)
         col.addWidget(btn_close)
         box = QWidget(self)
@@ -198,6 +208,10 @@ class StraightenDialog(QDialog):
         self._fit()
         self._view.setFocus()
         return True
+
+    def path(self):
+        """The image being straightened, or None."""
+        return self._path
 
     def _choose(self):
         path, _ = QFileDialog.getOpenFileName(
@@ -294,6 +308,28 @@ class StraightenDialog(QDialog):
         jobs.JobError."""
         return jobs.straighten(self._path, out_path,
                                angle_deg=self._angle.value())
+
+    def _add_page(self):
+        """Write the result where the job's other derived pages go and
+        close, leaving `page_path` for the main window to add."""
+        import tempfile
+        if not self._path:
+            QMessageBox.information(self, "Straighten Page",
+                                    "Choose an image first.")
+            return
+        out = os.path.join(tempfile.mkdtemp(prefix="pagewright_derived_"),
+                           os.path.splitext(os.path.basename(self._path))[0]
+                           + "-straight.png")
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            self.save_to(out)
+        except jobs.JobError as exc:
+            QMessageBox.warning(self, "Straighten Page", str(exc))
+            return
+        finally:
+            QApplication.restoreOverrideCursor()
+        self.page_path = out
+        self.accept()
 
     def _save(self):
         if not self._path:

@@ -118,6 +118,12 @@ class ProjectController:
         w.set_unit(w.project.calibration.display_unit)
         w.setWindowTitle("PageWright — %s" % os.path.basename(path))
         w._project_path = None      # a fresh job has no project file yet
+        if loaded.mm_per_pixel:
+            # a scan says what it was scanned at
+            w.project.calibration.mm_per_pixel = loaded.mm_per_pixel
+            w.statusBar().showMessage(
+                "Scale taken from the image: %g DPI. Calibrate to "
+                "override it." % round(loaded.dpi, 2), 8000)
         w._refresh_scale_readout()
         # a freshly loaded image starts a one-page job (M1)
         w.project.pages = [PageEntry(source_path=loaded.path)]
@@ -233,6 +239,12 @@ class ProjectController:
         w.project.mark_opacity = None if default else opacity
         w.project.tiling = w.tiling_panel.to_dict()
         try:
+            # page images still in the temp folder come to live beside
+            # the project; a second save finds none and copies nothing
+            moved = project_io.adopt_temp_pages(w.project, path)
+            if w._loaded is not None:
+                w._loaded.path = dict(moved).get(w._loaded.path,
+                                                 w._loaded.path)
             project_io.save_project(w.project, path)
         except Exception as exc:
             QMessageBox.critical(w, "Save Project",
@@ -241,7 +253,13 @@ class ProjectController:
         w._project_path = path
         w.setWindowTitle("PageWright — %s" % os.path.basename(path))
         self._add_recent(path)
-        w.statusBar().showMessage("Saved project %s" % path, 6000)
+        note = ""
+        if moved:
+            note = "; %d page image(s) kept in %s" % (
+                len(moved),
+                os.path.basename(project_io.pages_folder(path)))
+        w.statusBar().showMessage("Saved project %s%s" % (path, note),
+                                  8000)
 
     # ----- recent projects --------------------------------------------------
 

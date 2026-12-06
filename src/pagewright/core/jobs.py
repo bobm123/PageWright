@@ -266,7 +266,13 @@ def _load_image(path):
         raise JobError(str(exc))
     project = Project()
     project.set_source_image(loaded)
-    return Source("image", path, project, image_bgr=loaded.data)
+    why = None
+    if loaded.mm_per_pixel:
+        # a scan says what it was scanned at; a flag still overrides
+        project.calibration.mm_per_pixel = loaded.mm_per_pixel
+        why = "%g DPI (from the file)" % round(loaded.dpi, 2)
+    return Source("image", path, project, image_bgr=loaded.data,
+                  calibrated_by=why)
 
 
 def _as_mm(value, flag):
@@ -1020,14 +1026,14 @@ def stitch(path_a, path_b, out_path, placement=None, trim=None,
     `checks` are seam checks: (a_point, b_point, length), one end of a
     known length on each page in that page's file pixels, the length
     with a unit (a bare number is mm). They need the pages' scale, as
-    `mm_per_px` or `dpi`. A check further out than `tolerance` (a
+    `mm_per_px` or `dpi`, or failing those page A's own header DPI.
+    A check further out than `tolerance` (a
     fraction) is reported in the result, not raised: the image is
     still written, so the join can be looked at.
 
     Writes the image, and beside it a `.stitch.json` sidecar naming the
     pages and the placement so the join can be re-run or corrected.
     """
-    import cv2
     from . import stitch as st
     placement = placement or st.Placement()
     for p in (path_a, path_b):
@@ -1047,17 +1053,20 @@ def stitch(path_a, path_b, out_path, placement=None, trim=None,
         if dpi <= 0:
             raise JobError("a DPI must be positive")
         mm_per_px = 25.4 / float(dpi)
-    if checks and not mm_per_px:
-        raise JobError("the seam check needs the pages' scale (their DPI "
-                       "or mm per pixel); supply one")
     if trim is not None and trim < 0:
         raise JobError("the trim margin cannot be negative")
 
     try:
-        a = image_io.load_image(path_a).data
+        loaded_a = image_io.load_image(path_a)
+        a = loaded_a.data
         b = image_io.load_image(path_b).data
     except IOError as exc:
         raise JobError(str(exc))
+    if not mm_per_px:
+        mm_per_px = loaded_a.mm_per_pixel    # what the scan says
+    if checks and not mm_per_px:
+        raise JobError("the seam check needs the pages' scale (their DPI "
+                       "or mm per pixel); supply one")
     if progress:
         progress("joining %s and %s" % (os.path.basename(path_a),
                                         os.path.basename(path_b)))
@@ -1081,8 +1090,7 @@ def stitch(path_a, path_b, out_path, placement=None, trim=None,
     try:
         if parent and not os.path.isdir(parent):
             os.makedirs(parent)
-        if not cv2.imwrite(out_path, result.image):
-            raise IOError("the image encoder refused it")
+        image_io.write_image(out_path, result.image, mm_per_px)
     except (IOError, OSError) as exc:
         raise JobError("cannot write %s: %s" % (out_path, exc))
     side = None
@@ -1119,9 +1127,9 @@ def straighten(path, out_path, angle_deg=None, line=None, progress=None):
     Give `angle_deg` (clockwise positive), or `line`: two points
     ((x1, y1), (x2, y2)) in the image's pixels on a line that should be
     level or upright, which is turned to the nearer of the two. The
-    canvas grows so nothing is cut off; the scale does not change.
+    canvas grows so nothing is cut off; the scale does not change, and
+    a PNG output is given the DPI the source declared.
     """
-    import cv2
     from . import straighten as sg
     if not path or not os.path.isfile(path):
         raise JobError("file not found: %s" % (path,))
@@ -1142,9 +1150,10 @@ def straighten(path, out_path, angle_deg=None, line=None, progress=None):
         except ValueError as exc:
             raise JobError("the line to level: %s" % exc)
     try:
-        img = image_io.load_image(path).data
+        loaded = image_io.load_image(path)
     except IOError as exc:
         raise JobError(str(exc))
+    img = loaded.data
     if progress:
         progress("turning %s by %+.3f deg" % (os.path.basename(path),
                                               angle_deg))
@@ -1153,8 +1162,8 @@ def straighten(path, out_path, angle_deg=None, line=None, progress=None):
     try:
         if parent and not os.path.isdir(parent):
             os.makedirs(parent)
-        if not cv2.imwrite(out_path, out):
-            raise IOError("the image encoder refused it")
+        # turning does not change the scale, so the scan's goes along
+        image_io.write_image(out_path, out, loaded.mm_per_pixel)
     except (IOError, OSError) as exc:
         raise JobError("cannot write %s: %s" % (out_path, exc))
     if progress:

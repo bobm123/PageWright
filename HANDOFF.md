@@ -1,14 +1,31 @@
 # PageWright - Implementation Handoff
 
-## Handoff 2026-12-05 (read this first)
+## Handoff 2026-12-06 (read this first)
 
-**State.** `main` holds page stitching and, newest, page straightening.
+**State.** `main` holds page stitching, page straightening and,
+newest, scale that travels with a page (PLAN 16.51).
 Check `git status -sb` against `origin` (GitHub) and `nas`
 (`//pi-nas/shared/GitRepositories/pagewright.git`).
-Suite: 753 passed, 1 skipped (`python -m pytest tests/`). The status
+Suite: 772 passed, 1 skipped (`python -m pytest tests/`). The status
 line at the top of [`PLAN.md`](PLAN.md) is current.
 
-**Last work: Straighten Page** (PLAN 16.50), a tool of its own:
+**Last work: the page-prep pipeline** (PLAN 16.51), first item of
+the 2026-12-06 design review. A page has its own scale
+(`PageEntry.mm_per_pixel`), else the DPI in its file's header, else
+the job's. The app writes DPI into its PNGs
+(`image_io.write_image`). Straighten and Stitch have Add as Page;
+Stitch takes two pages ticked in the Pages panel. Save Project copies
+temp-held page images into `<project>_pages/`. Tests:
+`tests/test_page_scale.py`.
+
+**The rest of that review, not started:** scope cleanup (about 3,100
+lines of aircraft-part code in `core/` and the Build/Sheet fields
+belong to ModelCraft; `nesting`, `crosscheck`, `hints`, `arcs` are
+used only by tests), PDF import that extracts embedded images and
+vector paths instead of rasterizing, and a UI regroup (the Tools
+menu has 27 entries; split into Page and Trace).
+
+**Before that: Straighten Page** (PLAN 16.50), a tool of its own:
 `core/straighten.py`, `jobs.straighten`, `pagewright straighten`
 (`--angle DEG` clockwise positive, or `--line X1 Y1 X2 Y2`), and
 Tools > Straighten Page (`ui/straighten_dialog.py`). Built for the
@@ -31,8 +48,9 @@ page A's frame, checked by a known length across the seam.
   pixel, and the 5.00 in scale bar reads 127.00 mm. That regression
   test skips where the scans are absent.
 
-**Not yet verified:** the Stitch Pages and Straighten Page dialogs
-have only been driven by tests and an offscreen render. Robert should try it by hand in the
+**Not yet verified:** the Stitch Pages and Straighten Page dialogs,
+Add as Page included, have only been driven by tests and an
+offscreen render. Robert should try it by hand in the
 running app (drag, arrow keys, `[` `]`, Measure Across Seam, Save,
 Open Stitch File) before relying on it.
 

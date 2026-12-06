@@ -103,8 +103,10 @@ Export Tiles); `-n`/`--dry-run` reports the plan without writing.
 Inputs are images, SVG, PDF or `.tiproj.json` projects, chosen by extension.
 **A photo carries no real-world size** (in the GUI that is the two-click
 Calibrate gesture), so image inputs need a scale — one of `--dpi`,
-`--mm-per-px`, `--width` or `--height`. SVG, PDF and saved projects already
-know their size, and these flags override it:
+`--mm-per-px`, `--width` or `--height`. A scan is the exception: the DPI in
+a PNG or JPEG header is used when it is a real one (72 and 96 are
+placeholders and are ignored). SVG, PDF and saved projects already know their
+size, and these flags override any of it:
 
 ```bash
 pagewright tile scan.jpg --dpi 300 --overlap 15mm
@@ -309,7 +311,7 @@ Most tests cover the GUI-free core (calibration, geometry, SVG import and
 export, tiling, undo, project I/O, the CLI and jobs, and the parts tools);
 `test_ui_*` drive the Qt UI and need PySide6. Segmentation/contour tests use
 NumPy + OpenCV and are skipped if those aren't installed. As of 2026-11-26:
-753 passed, 1 skipped.
+772 passed, 1 skipped.
 
 ```bash
 python -m pytest tests/

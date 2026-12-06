@@ -32,29 +32,40 @@ class PageEntry:
     `objects` holds PRE-SERIALIZED traced objects (the project_io
     schema), because pages other than the current one are never
     hydrated into TracedObject instances. `roi` is the page's Select
-    Area as [x, y, w, h] in image pixels, or None."""
+    Area as [x, y, w, h] in image pixels, or None.
+
+    `mm_per_pixel` is this page's OWN scale where one is known: set by
+    hand on it, or handed down to a page made from another (flattened,
+    straightened, stitched). It outranks the DPI in the image file,
+    which in turn outranks whatever scale the job last had. None means
+    the page has no claim of its own."""
 
     def __init__(self, source_path="", objects=None, roi=None,
-                 measurements=None):
+                 measurements=None, mm_per_pixel=None):
         self.source_path = source_path or ""
         self.objects = list(objects) if objects else []
         self.roi = list(roi) if roi is not None else None
         # [[x0, y0, x1, y1], ...] image px; labels re-derive from the
         # calibration/units at load time
         self.measurements = list(measurements) if measurements else []
+        self.mm_per_pixel = mm_per_pixel
 
     def to_dict(self):
-        return {"source_path": self.source_path,
-                "objects": list(self.objects),
-                "roi": (list(self.roi) if self.roi is not None else None),
-                "measurements": [list(q) for q in self.measurements]}
+        d = {"source_path": self.source_path,
+             "objects": list(self.objects),
+             "roi": (list(self.roi) if self.roi is not None else None),
+             "measurements": [list(q) for q in self.measurements]}
+        if self.mm_per_pixel:       # only when set: old files unchanged
+            d["mm_per_pixel"] = float(self.mm_per_pixel)
+        return d
 
     @classmethod
     def from_dict(cls, d):
         return cls(source_path=d.get("source_path"),
                    objects=d.get("objects"),
                    roi=d.get("roi"),
-                   measurements=d.get("measurements"))
+                   measurements=d.get("measurements"),
+                   mm_per_pixel=d.get("mm_per_pixel"))
 
 
 class Contour:

@@ -454,8 +454,16 @@ class MainWindow(QMainWindow):
         """The Scale tool set mm/px: apply to the project so tiling,
         exports and readouts all follow."""
         self.project.calibration.mm_per_pixel = float(mpp)
+        self._pin_page_scale()
         self._refresh_scale_readout()
         self._update_bbox()
+
+    def _pin_page_scale(self):
+        """Record the scale just set as the current page's own, so it
+        comes back with the page and outranks the DPI in its file."""
+        pages, i = self.project.pages, self.project.current_page
+        if 0 <= i < len(pages):
+            pages[i].mm_per_pixel = self.project.calibration.mm_per_pixel
         self._update_tile_grid()
 
     # ----- multi-page job (M1) ---------------------------------------------
@@ -482,14 +490,16 @@ class MainWindow(QMainWindow):
             pg.measurements = self.canvas.measurements()
 
     def add_derived_pages(self, images, stem, names=None, at_index=None,
-                          activate=False):
+                          activate=False, mm_per_px=None):
         """Insert BGR images as new pages derived from an existing one
         (M3): flatten results, spread L/R pages, tile regions. Written
-        to temp PNGs; inserted right after `at_index` (default: the
-        current page). Returns the new PageEntry list."""
+        to temp PNGs (Save Project moves them beside the project);
+        inserted right after `at_index` (default: the current page).
+        `mm_per_px` is the new pages' scale, written into the files and
+        kept on the pages. Returns the new PageEntry list."""
         import os
         import tempfile
-        import cv2
+        from ..core import image_io
         if not images:
             return []
         self._store_current_page()
@@ -502,8 +512,12 @@ class MainWindow(QMainWindow):
                    else ("%02d" % (k + 1) if len(images) > 1 else ""))
             fname = ("%s_%s.png" % (stem, tag)) if tag else "%s.png" % stem
             fp = os.path.join(tmp_dir, fname)
-            if cv2.imwrite(fp, img):
-                entries.append(PageEntry(source_path=fp))
+            try:
+                image_io.write_image(fp, img, mm_per_px)
+            except (IOError, OSError):
+                continue
+            entries.append(PageEntry(source_path=fp,
+                                     mm_per_pixel=mm_per_px))
         for j, e in enumerate(entries):
             self.project.pages.insert(at_index + 1 + j, e)
         self._refresh_pages_panel()
@@ -609,6 +623,10 @@ class MainWindow(QMainWindow):
         self.switch_tool("trace")
         self.project.current_page = index
         self.project.set_source_image(loaded)
+        # the page's own scale, else what its file says, else the job's
+        mpp = pg.mm_per_pixel or loaded.mm_per_pixel
+        if mpp:
+            self.project.calibration.mm_per_pixel = mpp
         self._loaded = loaded
         self.undo_stack.clear()
         self.canvas.set_photo(pixmap,
@@ -718,17 +736,17 @@ class MainWindow(QMainWindow):
         indices, dpi = dlg.values()
         if not indices:
             return
-        import cv2
         stem = os.path.splitext(os.path.basename(path))[0]
         tmp_dir = tempfile.mkdtemp(prefix="pagewright_pdf_")
+        from ..core import image_io
         out = []
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
             for i in indices:
                 bgr = pdf_import.render_page(path, i, dpi)
                 fp = os.path.join(tmp_dir, "%s-p%03d.png" % (stem, i + 1))
-                if cv2.imwrite(fp, bgr):
-                    out.append(fp)
+                image_io.write_image(fp, bgr, 25.4 / float(dpi))
+                out.append(fp)
         except Exception as exc:
             QApplication.restoreOverrideCursor()
             QMessageBox.critical(self, "Import PDF",
@@ -736,14 +754,17 @@ class MainWindow(QMainWindow):
             return
         QApplication.restoreOverrideCursor()
         self._append_pages(out)
+        for pg in self.project.pages:       # each page knows its size
+            if pg.source_path in out:
+                pg.mm_per_pixel = 25.4 / float(dpi)
         if not self.project.calibration.is_calibrated:
             self.project.calibration.mm_per_pixel = 25.4 / float(dpi)
             self._refresh_scale_readout()
             self._update_tile_grid()
         self.statusBar().showMessage(
             "Imported %d PDF page(s) at %d DPI - true size known, so the "
-            "scale is calibrated. Temporary files; use Save/Export to "
-            "keep results." % (len(out), dpi), 8000)
+            "scale is calibrated. Save the project to keep the page "
+            "images." % (len(out), dpi), 8000)
 
     # A vector job's stand-in bitmap is capped on its longest side: at
     # PX_PER_MM=10 a 2 m banner would otherwise be 20000 px (1.2 GB).
@@ -950,8 +971,10 @@ class MainWindow(QMainWindow):
             # M3: the flattened image becomes a DERIVED page after the
             # source photo (which stays in the job), and we switch to it.
             os.remove(out_path)     # add_derived_pages writes its own
-            self.add_derived_pages([result], stem + "_flat",
-                                   activate=True)
+            flat_dpi = self.dewarp_stage.output_dpi()
+            self.add_derived_pages(
+                [result], stem + "_flat", activate=True,
+                mm_per_px=(25.4 / float(flat_dpi)) if flat_dpi else None)
         else:
             # no job yet (should not happen in practice): legacy path
             self.projects.load_photo(out_path, start_dewarp=False)
@@ -966,8 +989,8 @@ class MainWindow(QMainWindow):
             self._update_tile_grid()
         self.statusBar().showMessage(
             "Flattened image is now the working image; scale calibrated "
-            "from the dewarp output (%d DPI). Temporary file - use "
-            "Save/Export to keep it." % dpi, 8000)
+            "from the dewarp output (%d DPI). Save the project to "
+            "keep it." % dpi, 8000)
 
     def new_project(self):
         """File > New Project: back to an empty workspace."""
@@ -1119,6 +1142,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Calibrate Scale", str(exc))
             return
         self.project.calibration.mm_per_pixel = mpp
+        self._pin_page_scale()
         self.set_unit(unit)
         self._refresh_scale_readout()
         self._update_bbox()
@@ -1762,9 +1786,11 @@ class MainWindow(QMainWindow):
     def stitch_pages(self):
         """Tools > Stitch Pages: join two scans of one drawing.
 
-        The current image, if there is one, is offered as page A, and
-        the project's scale (if calibrated) as the pages' scale for the
-        seam check. Saving opens the joined image on request."""
+        Two pages ticked in the Pages panel are offered as A and B, in
+        that order; otherwise the current image is page A. The
+        project's scale (if calibrated) is offered as the pages' for the
+        seam check. Add as Page puts the joined image after the
+        current page; Save writes a file and opens it on request."""
         import os
         from ..core.jobs import IMAGE_EXTS
         from .stitch_dialog import StitchDialog
@@ -1772,17 +1798,45 @@ class MainWindow(QMainWindow):
         if not (path_a and os.path.isfile(path_a)
                 and path_a.lower().endswith(IMAGE_EXTS)):
             path_a = None
-        dlg = StitchDialog(self, path_a=path_a,
+        path_b = None
+        rows = self.pages_panel.checked_rows()
+        if len(rows) == 2:
+            path_a, path_b = (self.project.pages[r].source_path
+                              for r in rows)
+        dlg = StitchDialog(self, path_a=path_a, path_b=path_b,
                            mm_per_px=self.project.calibration.mm_per_pixel)
         dlg.exec()
-        if dlg.opened_path:
+        if dlg.page_path:
+            self._add_result_page(dlg.page_path, dlg.mm_per_px())
+        elif dlg.opened_path:
             self.open_path(dlg.opened_path)
+
+    def _add_result_page(self, path, mm_per_px=None):
+        """Put an image a page tool wrote into the job, after the
+        current page, and switch to it. With no job yet it starts one.
+        `mm_per_px` is the page's own scale; None leaves that to the
+        DPI in the file."""
+        if not self.project.pages:
+            self.projects.load_photo(path)
+            if mm_per_px and self._loaded is not None:
+                self.project.calibration.mm_per_pixel = mm_per_px
+                self._pin_page_scale()
+                self._refresh_scale_readout()
+            return
+        self._store_current_page()
+        at = self.project.current_page + 1
+        self.project.pages.insert(
+            at, PageEntry(source_path=path, mm_per_pixel=mm_per_px))
+        self._refresh_pages_panel()
+        self.activate_page(at)
 
     def straighten_page(self):
         """Tools > Straighten Page: turn a scan that lay askew.
 
         The current image, if there is one, is offered as the page.
-        Saving writes a new image and opens it on request."""
+        Add as Page puts the result after the current page, at the
+        current page's scale when that is the page that was turned;
+        Save writes a file and opens it on request."""
         import os
         from ..core.jobs import IMAGE_EXTS
         from .straighten_dialog import StraightenDialog
@@ -1792,7 +1846,14 @@ class MainWindow(QMainWindow):
             path = None
         dlg = StraightenDialog(self, path=path)
         dlg.exec()
-        if dlg.opened_path:
+        if dlg.page_path:
+            # turning keeps the scale: the turned page's own, if it is
+            # the current page, else whatever its file declares
+            same = path and dlg.path() and os.path.samefile(path, dlg.path())
+            self._add_result_page(
+                dlg.page_path,
+                self.project.calibration.mm_per_pixel if same else None)
+        elif dlg.opened_path:
             self.open_path(dlg.opened_path)
 
     def edit_naming_scheme(self):

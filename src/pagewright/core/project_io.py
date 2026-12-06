@@ -11,6 +11,9 @@ stored, and the UI reloads the image from that path when opening a project.
 """
 
 import json
+import os
+import shutil
+import tempfile
 
 from ..model import (Build, Calibration, Contour, PageEntry, Project,
                      Sheet,
@@ -312,3 +315,57 @@ def load_project(path):
         except ValueError as exc:
             raise ProjectIOError("not a valid project file: %s" % (exc,))
     return project_from_dict(data)
+
+
+# ----- page images that live in the temp folder ------------------------------
+
+def pages_folder(project_path):
+    """Where a project keeps the page images it made itself:
+    `<project name>_pages` beside the project file."""
+    base = project_path
+    for ext in (".tiproj.json", ".json"):
+        if base.lower().endswith(ext):
+            base = base[:-len(ext)]
+            break
+    return base + "_pages"
+
+
+def adopt_temp_pages(project, project_path, temp_dir=None):
+    """Move the project's claim on page images out of the temp folder.
+
+    A flattened, straightened, stitched, pasted or PDF-rendered page is
+    first written to the system temp folder, which is emptied without
+    asking; a project pointing there loses its images. Each such page
+    is COPIED into `pages_folder(project_path)` and the project
+    repointed at the copy. Call it just before saving.
+
+    Safe to repeat: a page already outside the temp folder is left
+    alone, so a second save copies nothing. Returns
+    [(old_path, new_path), ...].
+    """
+    def norm(p):
+        return os.path.normcase(os.path.realpath(p))
+
+    root = norm(temp_dir or tempfile.gettempdir()) + os.sep
+    folder = pages_folder(project_path)
+    kept = norm(folder) + os.sep
+    moved = []
+    for pg in project.pages:
+        src = pg.source_path
+        if not (src and os.path.isfile(src) and norm(src).startswith(root)):
+            continue
+        if norm(src).startswith(kept):       # already adopted
+            continue
+        if not os.path.isdir(folder):
+            os.makedirs(folder)
+        stem, ext = os.path.splitext(os.path.basename(src))
+        dest, n = os.path.join(folder, stem + ext), 1
+        while os.path.exists(dest):          # two pages, one file name
+            n += 1
+            dest = os.path.join(folder, "%s-%d%s" % (stem, n, ext))
+        shutil.copy2(src, dest)
+        if project.source_image_path == src:
+            project.source_image_path = dest
+        pg.source_path = dest
+        moved.append((src, dest))
+    return moved

@@ -108,8 +108,9 @@ class _View(QGraphicsView):
 class StitchDialog(QDialog):
     """Place page B against page A and write the joined image.
 
-    After exec(), `opened_path` is the saved image if the user asked
-    to open it, else None."""
+    After exec(), `page_path` is the joined image if the user chose
+    Add as Page, and `opened_path` the saved one if they asked to open
+    it; else None."""
 
     def __init__(self, parent=None, path_a=None, path_b=None,
                  mm_per_px=None):
@@ -117,6 +118,7 @@ class StitchDialog(QDialog):
         self.setWindowTitle("Stitch Pages")
         self.resize(1200, 800)
         self.opened_path = None
+        self.page_path = None
         self._paths = [None, None]
         self._imgs = [None, None]
         self._turns = [0, 0]
@@ -197,6 +199,10 @@ class StitchDialog(QDialog):
 
         btn_open = QPushButton("Open Stitch File…", self)
         btn_open.clicked.connect(self._open_sidecar)
+        btn_page = QPushButton("Add as Page", self)
+        btn_page.setToolTip("Add the joined page to the job, after the "
+                            "current page")
+        btn_page.clicked.connect(self._add_page)
         btn_save = QPushButton("Save…", self)
         btn_save.clicked.connect(self._save)
         btn_close = QPushButton("Close", self)
@@ -230,6 +236,7 @@ class StitchDialog(QDialog):
         col.addLayout(trim)
         col.addStretch(1)
         col.addWidget(btn_open)
+        col.addWidget(btn_page)
         col.addWidget(btn_save)
         col.addWidget(btn_close)
         box = QWidget(self)
@@ -279,10 +286,13 @@ class StitchDialog(QDialog):
     def set_page(self, which, path):
         """Load page A (0) or B (1) from `path`. Returns True on success."""
         try:
-            img = image_io.load_image(path).data
+            loaded = image_io.load_image(path)
         except IOError as exc:
             QMessageBox.warning(self, "Stitch Pages", str(exc))
             return False
+        img = loaded.data
+        if which == 0 and not self._mpp.value() and loaded.mm_per_pixel:
+            self._mpp.setValue(loaded.mm_per_pixel)   # what the scan says
         self._paths[which] = path
         self._imgs[which] = img
         (self._lbl_a, self._lbl_b)[which].setText(os.path.basename(path))
@@ -521,6 +531,33 @@ class StitchDialog(QDialog):
             placement=self.placement(),
             trim=self._trim_px.value() if self._trim.isChecked() else None,
             checks=checks, mm_per_px=self._mpp.value() or None)
+
+    def mm_per_px(self):
+        """The pages' scale as it stands in the dialog, or None."""
+        return self._mpp.value() or None
+
+    def _add_page(self):
+        """Write the result where the job's other derived pages go and
+        close, leaving `page_path` for the main window to add."""
+        import tempfile
+        if None in self._paths:
+            QMessageBox.information(self, "Stitch Pages",
+                                    "Load both pages first.")
+            return
+        out = os.path.join(tempfile.mkdtemp(prefix="pagewright_derived_"),
+                           "%s+%s.png" % tuple(
+                               os.path.splitext(os.path.basename(p))[0]
+                               for p in self._paths))
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            self.save_to(out)
+        except jobs.JobError as exc:
+            QMessageBox.warning(self, "Stitch Pages", str(exc))
+            return
+        finally:
+            QApplication.restoreOverrideCursor()
+        self.page_path = out
+        self.accept()
 
     def _save(self):
         if None in self._paths:

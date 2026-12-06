@@ -7,13 +7,14 @@ A desktop GUI tool for tracing the outlines of objects in photographs and export
 > **Python package:** `pagewright`
 > **Origin:** began as `TraceImage`; copied and rebranded into this repo
 > on 2026-07-22 to serve as the unified studio shell (see section 13).
-> **Status (2026-11-26):** Phases 0-7 complete (carried over from
+> **Status (2026-12-06):** Phases 0-7 complete (carried over from
 > TraceImage); studio hub (Trace / Flatten / Scale / OCR, multi-page
 > jobs, PDF import) and the headless CLI (section 16.1, eleven
 > subcommands) are built. Current work is the plan-to-parts pipeline
 > (sections 16.6 onward): notches, nesting, edge tracing, hints,
 > cross-checks, arcs, and PlaneCraft placement. Page stitching is
-> built (section 16.49), and page straightening (16.50). 753 tests pass.
+> built (section 16.49), and page straightening (16.50); a page's
+> scale now travels with it (16.51). 772 tests pass.
 
 ---
 
@@ -2772,5 +2773,57 @@ Code: `core/straighten.py` (Qt-free), `jobs.straighten`, the
 `straighten` subcommand, `ui/straighten_dialog.py` (Tools >
 Straighten Page).
 
-Not done: finding the angle automatically, and straightening inside
-the Pages panel (the result is a new file, opened on request).
+Not done: finding the angle automatically. (Adding the result to the
+job's pages came with 16.51.)
+
+## 16.51  A page's scale travels with it (2026-12-06)
+
+From the design review of 2026-12-06. Flatten and Scale worked on the
+current page, but Straighten and Stitch were file-to-file dialogs,
+and nothing carried scale between the steps: a 200 DPI flatbed scan
+arrived uncalibrated, the tools wrote plain PNGs, and the stitch
+file's scale was never read back. Derived page images also lived in
+the temp folder, so 10 of the 13 saved projects in `projects/` and
+`samples/` pointed at files that were gone.
+
+**Scale is a property of a page, and there are three claims on it**,
+strongest first:
+
+1. the page's own (`PageEntry.mm_per_pixel`): set by hand on that
+   page (Calibrate, the Scale tool) or handed down to a page made
+   from another (flattened, PDF-rendered, straightened, stitched);
+2. the DPI in the image file's header (PNG `pHYs`, JPEG JFIF);
+3. whatever scale the job last had, as before.
+
+A header DPI of 72 or 96 is not believed: those are the defaults a
+phone photo and a screenshot carry, and neither is a statement about
+paper. A hand calibration outranks the header because a plan is
+often reproduced at another size than it was drawn.
+
+**The files carry it too.** `image_io.write_image` writes `pHYs` into
+every PNG the app makes, so a straightened or stitched page still
+knows its size when opened elsewhere. `jobs.straighten` passes the
+source's DPI through; `jobs.stitch` uses the given scale, else page
+A's header. On the command line an image with a real DPI no longer
+needs a scale flag, and a flag still overrides.
+
+**Straighten and Stitch add pages.** Both dialogs have Add as Page:
+the result goes into the job after the current page, as Flatten's
+does. Stitch offers two pages ticked in the Pages panel as A and B.
+Save (to a file of your choosing) is unchanged.
+
+**Page images are kept beside the project.** Save Project copies any
+page still in the temp folder into `<project name>_pages/` and
+repoints the project (`project_io.adopt_temp_pages`). A second save
+finds nothing to copy.
+
+Checked on the Jabberwink scans through the window's own code: both
+halves load at 200 DPI, are straightened by -0.896 and -0.226 deg,
+joined, and saved; every page reloads at 200 DPI from the project's
+own folder.
+
+Not done: TIFF and EXIF densities are not read; JPEG output carries
+no DPI; batch flatten does not know its output scale; a stitch made
+with Add as Page leaves its `.stitch.json` in the temp folder (Save
+keeps one); page paths in the project are still absolute, so a
+project moved to another drive asks for its images.
