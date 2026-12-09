@@ -322,16 +322,18 @@ def _annotations_group(project, annotations, ox, oy, mpp, attrs):
 def build_svg(project, image_bgr=None, embed_photo=True,
               downscale_max=None, filled=False, inkscape=False,
               annotations=None,
-              crop_photo=False):
+              crop_photo=False, region_px=None):
     """Build and return the full SVG document text for `project`.
 
     inkscape=True emits the Inkscape flavor (named layers + namedview).
+    `region_px` (x0, y0, x1, y1) limits the document to that part of
+    the image, with the photo cropped to it; see build_content.
     """
     content, w_mm, h_mm = build_content(
         project, image_bgr=image_bgr, embed_photo=embed_photo,
         downscale_max=downscale_max, filled=filled, as_layers=inkscape,
         annotations=annotations,
-        crop_photo=crop_photo)
+        crop_photo=crop_photo, region_px=region_px)
 
     out = []
     out.append('<?xml version="1.0" encoding="UTF-8"?>\n')

@@ -14,7 +14,8 @@ A desktop GUI tool for tracing the outlines of objects in photographs and export
 > (sections 16.6 onward): notches, nesting, edge tracing, hints,
 > cross-checks, arcs, and PlaneCraft placement. Page stitching is
 > built (section 16.49), and page straightening (16.50); a page's
-> scale now travels with it (16.51). 772 tests pass.
+> scale now travels with it (16.51). Export SVG can be limited to
+> the Select Area (16.52). 779 tests pass.
 
 ---
 
@@ -2827,3 +2828,28 @@ no DPI; batch flatten does not know its output scale; a stitch made
 with Add as Page leaves its `.stitch.json` in the temp folder (Save
 keeps one); page paths in the project are still absolute, so a
 project moved to another drive asks for its images.
+
+## 16.52  Export SVG of the selected area (2026-12-08)
+
+Section 5 always had the photo and the trace on separate layers, and
+Export SVG wrote them. What it could not do was export a marked part
+of a page: the file was sized to the traces and carried the whole
+photo, the Select Area was only drawn on the Annotations layer, and a
+page with nothing traced was refused. Cropping to a region already
+existed in `build_content` (`region_px`), used only by tiling.
+
+- `jobs.export_svg` and `export_svg_source` take `region_px`
+  (x0, y0, x1, y1 in image pixels). Corners are ordered and held
+  inside the image; a region with nothing left is a JobError. The
+  document is the region plus the margin, the photo cropped to it.
+- Export SVG's dialog has "Export only the selected area", ticked
+  when a Select Area is drawn and greyed when there is none.
+- The window no longer insists on a traced object. A page, or an
+  area of one, goes out as the photo layer under an empty Trace
+  layer. The job still refuses when there are no traces and the
+  photo is left out too.
+- CLI: `pagewright export-svg FILE --region X0 Y0 X1 Y1`.
+
+Not done: traces are not cut at the region's edge. A trace that
+crosses it runs off the page, and one wholly outside is still in the
+file, off the page.

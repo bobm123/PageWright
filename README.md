@@ -119,6 +119,7 @@ The rest of the set:
 ```bash
 pagewright import-svg pattern.svg -o pattern.tiproj.json
 pagewright export-svg pattern.tiproj.json --inkscape
+pagewright export-svg plan.png --region 400 300 2400 1800 --inkscape
 pagewright flatten scans/*.jpg --out ./flat
 pagewright ocr page.png --out page.txt
 pagewright export-recipe parts.tiproj.json --thickness 1/16in
@@ -233,7 +234,10 @@ same job rather than drifting apart.
    outline vs filled, and plain vs **Inkscape** format. The SVG is sized in
    millimetres at true 1:1 scale. Plain SVG opens in any browser; Inkscape
    format adds named layers (photo locked) and mm document units so you can
-   fine-tune control points there.
+   fine-tune control points there. With a **Select Area** drawn, *Export only
+   the selected area* makes the file that part of the page alone, the photo
+   cropped to it. Nothing need be traced first: the area then goes out as the
+   photo layer under an empty Trace layer, ready to trace in Inkscape.
 8. **Tiling** is controlled from the **Tiling** group in the side panel: page
    size, orientation, printer margin, overlap, scale (%), include-photo and
    fill. Tick **Show tile grid** (or **View → View Tiles**) to overlay the
@@ -311,7 +315,7 @@ Most tests cover the GUI-free core (calibration, geometry, SVG import and
 export, tiling, undo, project I/O, the CLI and jobs, and the parts tools);
 `test_ui_*` drive the Qt UI and need PySide6. Segmentation/contour tests use
 NumPy + OpenCV and are skipped if those aren't installed. As of 2026-11-26:
-772 passed, 1 skipped.
+779 passed, 1 skipped.
 
 ```bash
 python -m pytest tests/

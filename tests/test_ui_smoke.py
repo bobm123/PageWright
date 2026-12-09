@@ -361,7 +361,7 @@ def test_export_svg_writes_a_real_file(tmp_path, monkeypatch):
     out = str(tmp_path / "out.svg")
 
     class _Dlg:
-        def __init__(self, _parent):
+        def __init__(self, _parent, has_area=False):
             pass
 
         def exec(self):
@@ -369,8 +369,9 @@ def test_export_svg_writes_a_real_file(tmp_path, monkeypatch):
             return QDialog.Accepted
 
         def values(self):
-            # embed, downscale_max, filled, inkscape, annotations
-            return (False, None, False, True, False)
+            # embed, downscale_max, filled, inkscape, annotations,
+            # area_only
+            return (False, None, False, True, False, False)
 
     monkeypatch.setattr(ec, "ExportSvgDialog", _Dlg)
     monkeypatch.setattr(ec.QFileDialog, "getSaveFileName",
@@ -391,7 +392,7 @@ def test_export_svg_reports_a_job_error_in_a_dialog(tmp_path, monkeypatch):
     w = _window_with_traced_object(tmp_path)
 
     class _Dlg:
-        def __init__(self, _parent):
+        def __init__(self, _parent, has_area=False):
             pass
 
         def exec(self):
@@ -399,7 +400,7 @@ def test_export_svg_reports_a_job_error_in_a_dialog(tmp_path, monkeypatch):
             return QDialog.Accepted
 
         def values(self):
-            return (False, None, False, False, False)
+            return (False, None, False, False, False, False)
 
     seen = {}
 
@@ -729,3 +730,63 @@ def test_the_window_can_be_made_shorter_than_its_side_panel():
     w.resize(1200, 640)
     assert w.height() == 640
     assert w.tiling_panel.isVisibleTo(w._dock)       # still in the dock
+
+
+def _stub_export_dialogs(monkeypatch, out, area_only, seen):
+    from PySide6.QtWidgets import QDialog
+    from pagewright.ui import export_controller as ec
+
+    class _Dlg:
+        def __init__(self, _parent, has_area=False):
+            seen["has_area"] = has_area
+
+        def exec(self):
+            return QDialog.Accepted
+
+        def values(self):
+            return (True, None, False, True, False, area_only)
+
+    monkeypatch.setattr(ec, "ExportSvgDialog", _Dlg)
+    monkeypatch.setattr(ec.QFileDialog, "getSaveFileName",
+                        staticmethod(lambda *a, **k: (out, "")))
+
+
+def test_export_svg_of_the_selected_area(tmp_path, monkeypatch):
+    """A page with an area marked and nothing traced goes out as that
+    area: photo on its own layer, an empty Trace layer over it."""
+    from PySide6.QtCore import QRectF
+    w = _window_with_photo(tmp_path)             # 0.5 mm per pixel
+    w.canvas._roi_rect = QRectF(100, 50, 200, 100)
+    out = str(tmp_path / "area.svg")
+    seen = {}
+    _stub_export_dialogs(monkeypatch, out, True, seen)
+    w.exports.export_svg()
+
+    assert seen["has_area"] is True
+    text = io.open(out, encoding="utf-8").read()
+    # 200 x 100 px is 100 x 50 mm, plus the 5 mm margin all round
+    assert 'width="110mm" height="60mm"' in text
+    assert 'inkscape:label="Photo"' in text
+    assert 'inkscape:label="Trace"' in text
+
+
+def test_export_svg_ignores_the_area_when_unticked(tmp_path, monkeypatch):
+    from PySide6.QtCore import QRectF
+    w = _window_with_traced_object(tmp_path)     # a 200 x 150 px part
+    w.canvas._roi_rect = QRectF(100, 50, 200, 100)
+    out = str(tmp_path / "whole.svg")
+    _stub_export_dialogs(monkeypatch, out, False, {})
+    w.exports.export_svg()
+    # the traced part's box, 100 x 75 mm, plus the margin
+    assert 'width="110mm" height="85mm"' in io.open(
+        out, encoding="utf-8").read()
+
+
+def test_export_dialog_offers_the_area_only_when_there_is_one():
+    from PySide6.QtWidgets import QApplication
+    from pagewright.ui.dialogs import ExportSvgDialog
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    assert ExportSvgDialog().values()[5] is False
+    assert not ExportSvgDialog()._area_only.isEnabled()
+    assert ExportSvgDialog(has_area=True).values()[5] is True

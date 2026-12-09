@@ -566,3 +566,46 @@ def test_export_svg_source_carries_the_measurement_layer(tmp_path):
         annotations={"measurements": [(0.0, 0.0, 100.0, 0.0)]})
     text = io.open(out, encoding="utf-8").read()
     assert 'id="measurements"' in text
+
+
+# ----- export_svg, one region of the page ---------------------------------
+
+def _embedded_photo_size(text):
+    """(width, height) in pixels of the photo embedded in an SVG."""
+    import base64
+    import re
+    np = pytest.importorskip("numpy")
+    cv2 = pytest.importorskip("cv2")
+    b64 = re.search(r'href="data:image/png;base64,([^"]+)"', text).group(1)
+    img = cv2.imdecode(np.frombuffer(base64.b64decode(b64), np.uint8),
+                       cv2.IMREAD_COLOR)
+    return img.shape[1], img.shape[0]
+
+
+def test_export_svg_of_a_region_is_that_region_and_no_more(tmp_path):
+    # 254 dpi is 0.1 mm a pixel: 200 x 100 px is 20 x 10 mm, and the
+    # page adds the 5 mm margin on every side.
+    out = str(tmp_path / "area.svg")
+    r = jobs.export_svg(_png(tmp_path), out_path=out, dpi=254,
+                        region_px=(100, 50, 300, 150))
+    text = _read(out)
+    assert 'width="30mm" height="20mm"' in text
+    assert r.size_mm == pytest.approx((30.0, 20.0))
+    assert _embedded_photo_size(text) == (200, 100)
+    assert r.objects == 0                # a page with no traces is allowed
+    assert '<g id="trace">' in text      # the empty layer is still there
+
+
+def test_export_svg_region_is_held_inside_the_image(tmp_path):
+    # corners given backwards and past the edge of a 600 x 400 image
+    out = str(tmp_path / "edge.svg")
+    jobs.export_svg(_png(tmp_path), out_path=out, dpi=254,
+                    region_px=(900, 400, 500, 300))
+    assert _embedded_photo_size(_read(out)) == (100, 100)
+
+
+def test_export_svg_refuses_a_region_off_the_image(tmp_path):
+    with pytest.raises(jobs.JobError) as exc:
+        jobs.export_svg(_png(tmp_path), out_path=str(tmp_path / "no.svg"),
+                        dpi=254, region_px=(700, 0, 800, 100))
+    assert "region" in str(exc.value)

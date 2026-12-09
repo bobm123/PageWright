@@ -6,7 +6,7 @@
 newest, scale that travels with a page (PLAN 16.51).
 Check `git status -sb` against `origin` (GitHub) and `nas`
 (`//pi-nas/shared/GitRepositories/pagewright.git`).
-Suite: 772 passed, 1 skipped (`python -m pytest tests/`). The status
+Suite: 779 passed, 1 skipped (`python -m pytest tests/`). The status
 line at the top of [`PLAN.md`](PLAN.md) is current.
 
 **Last work: the page-prep pipeline** (PLAN 16.51), first item of
@@ -17,6 +17,11 @@ the job's. The app writes DPI into its PNGs
 Stitch takes two pages ticked in the Pages panel. Save Project copies
 temp-held page images into `<project>_pages/`. Tests:
 `tests/test_page_scale.py`.
+
+**After that (2026-12-08): Export SVG of the selected area** (PLAN
+16.52). `region_px` on `jobs.export_svg`, a tick box in the Export
+SVG dialog, `--region` on the CLI, and no traced object needed.
+Not tried by hand.
 
 **The rest of that review, not started:** scope cleanup (about 3,100
 lines of aircraft-part code in `core/` and the Build/Sheet fields

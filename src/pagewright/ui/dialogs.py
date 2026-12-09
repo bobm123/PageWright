@@ -50,9 +50,12 @@ class CalibrationDialog(QDialog):
 
 
 class ExportSvgDialog(QDialog):
-    """Options for exporting a true-scale SVG (Phase 4)."""
+    """Options for exporting a true-scale SVG (Phase 4).
 
-    def __init__(self, parent=None):
+    `has_area` says a Select Area is drawn, which offers exporting
+    that part of the page alone."""
+
+    def __init__(self, parent=None, has_area=False):
         super().__init__(parent)
         self.setWindowTitle("Export SVG")
 
@@ -64,6 +67,15 @@ class ExportSvgDialog(QDialog):
         self._embed = QCheckBox("Embed source photo as a background layer", self)
         self._embed.setChecked(True)
         form.addRow(self._embed)
+
+        self._area_only = QCheckBox("Export only the selected area", self)
+        self._area_only.setChecked(has_area)
+        self._area_only.setEnabled(has_area)
+        self._area_only.setToolTip(
+            "The file covers the Select Area rectangle and the photo is "
+            "cropped to it. Draw one with Select Area first. Without it "
+            "the file covers the traced objects, over the whole photo.")
+        form.addRow(self._area_only)
 
         self._downscale = QCheckBox("Downscale embedded photo", self)
         self._downscale.setChecked(True)
@@ -115,14 +127,15 @@ class ExportSvgDialog(QDialog):
 
     def values(self):
         """(embed_photo, downscale_max_or_None, filled, inkscape,
-        annotations)."""
+        annotations, area_only)."""
         embed = self._embed.isChecked()
         downscale_max = None
         if embed and self._downscale.isChecked():
             downscale_max = self._max_edge.value()
         return (embed, downscale_max, self._filled.isChecked(),
                 self._inkscape.isChecked(),
-                self._annotations.isChecked())
+                self._annotations.isChecked(),
+                self._area_only.isChecked())
 
 
 class TilingDialog(QDialog):

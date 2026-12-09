@@ -160,6 +160,10 @@ def build_parser():
                        help="fill shapes instead of outlining them")
     p_exp.add_argument("--downscale-max", type=int, metavar="PX",
                        help="cap the embedded image longest side")
+    p_exp.add_argument("--region", type=float, nargs=4,
+                       metavar=("X0", "Y0", "X1", "Y1"),
+                       help="export only this part of the image, in "
+                            "image pixels")
     emb = p_exp.add_mutually_exclusive_group()
     emb.add_argument("--embed-image", dest="embed_image",
                      action="store_true", default=None,
@@ -498,7 +502,7 @@ def _cmd_export_svg(args, out, err):
     result = jobs.export_svg(
         args.file, out_path=args.out, embed_image=args.embed_image,
         filled=args.filled, inkscape=args.inkscape,
-        downscale_max=args.downscale_max,
+        downscale_max=args.downscale_max, region_px=args.region,
         progress=_progress_to(err, args.quiet), **_scale_kwargs(args))
     if not args.quiet:
         size = ""

@@ -57,16 +57,17 @@ class ExportController:
                 "Calibrate the scale first so the SVG can be sized in mm.")
             return
         w._sync_model()
-        if not w.project.objects:
-            QMessageBox.information(
-                w, "Export SVG", "Trace at least one object first.")
-            return
-
-        dlg = ExportSvgDialog(w)
+        # No traces is allowed: the page (or its Select Area) goes out
+        # as the photo layer alone, to be traced elsewhere. The job
+        # refuses if the photo is left out as well.
+        region = self._tile_region()
+        dlg = ExportSvgDialog(w, has_area=region is not None)
         if dlg.exec() != QDialog.Accepted:
             return
         (embed, downscale_max, filled, inkscape,
-         include_annotations) = dlg.values()
+         include_annotations, area_only) = dlg.values()
+        if not area_only:
+            region = None
         annotations = self._gather_annotations() if include_annotations \
             else None
 
@@ -87,7 +88,8 @@ class ExportController:
                 result = jobs.export_svg_source(
                     source, out_path=path, embed_image=embed,
                     downscale_max=downscale_max, filled=filled,
-                    inkscape=inkscape, annotations=annotations)
+                    inkscape=inkscape, annotations=annotations,
+                    region_px=region)
             finally:
                 QApplication.restoreOverrideCursor()
         except jobs.JobError as exc:

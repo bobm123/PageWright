@@ -624,3 +624,14 @@ def test_straighten_will_not_overwrite_its_source(tmp_path):
     code, _, stderr = _run(["straighten", src, "--angle", "1", "-o", src])
     assert code == cli.EXIT_ERROR
     assert "overwrite" in stderr
+
+
+def test_export_svg_region_flag(tmp_path):
+    out = str(tmp_path / "area.svg")
+    code, stdout, _err = _run(
+        ["export-svg", _png(tmp_path), "-o", out, "--dpi", "254",
+         "--region", "100", "50", "300", "150"])
+    assert code == cli.EXIT_OK
+    assert "30.0 mm x 20.0 mm" in stdout
+    assert 'width="30mm" height="20mm"' in io.open(
+        out, encoding="utf-8").read()

@@ -473,9 +473,10 @@ class ExportResult(object):
 
 
 def export_svg(path, out_path=None, embed_image=None, filled=False,
-               inkscape=False, downscale_max=None, progress=None,
-               **scale_kw):
-    """Write one true-scale SVG of the whole drawing.
+               inkscape=False, downscale_max=None, region_px=None,
+               progress=None, **scale_kw):
+    """Write one true-scale SVG of the whole drawing, or of
+    `region_px` (x0, y0, x1, y1 in image pixels) alone.
 
     The headless form of File > Export SVG. `embed_image` defaults to
     True for raster sources and False for vector ones, matching what
@@ -484,17 +485,41 @@ def export_svg(path, out_path=None, embed_image=None, filled=False,
     return export_svg_source(
         load_source(path, **scale_kw), out_path=out_path,
         embed_image=embed_image, filled=filled, inkscape=inkscape,
-        downscale_max=downscale_max, progress=progress)
+        downscale_max=downscale_max, region_px=region_px,
+        progress=progress)
+
+
+def _clamped_region(project, region_px):
+    """`region_px` with its corners ordered and held inside the image.
+    Raises JobError if nothing of it is left."""
+    try:
+        x0, y0, x1, y1 = [float(v) for v in region_px]
+    except (TypeError, ValueError):
+        raise JobError("a region is four numbers: X0 Y0 X1 Y1")
+    x0, x1 = min(x0, x1), max(x0, x1)
+    y0, y1 = min(y0, y1), max(y0, y1)
+    pw, ph = project.pixel_width, project.pixel_height
+    if pw and ph:
+        x0, x1 = max(0.0, x0), min(float(pw), x1)
+        y0, y1 = max(0.0, y0), min(float(ph), y1)
+    if x1 - x0 < 1 or y1 - y0 < 1:
+        raise JobError("the region is empty, or lies outside the image")
+    return (x0, y0, x1, y1)
 
 
 def export_svg_source(source, out_path=None, embed_image=None, filled=False,
                       inkscape=False, downscale_max=None, annotations=None,
-                      progress=None):
+                      region_px=None, progress=None):
     """Build and write the SVG for an open Source. The GUI calls this.
 
     Everything from the calibration check down is shared with the
     command line; only the dialogs differ. `annotations` carries the
     measurement layer, which has no headless equivalent yet.
+
+    `region_px` (x0, y0, x1, y1 in image pixels, the Select Area)
+    makes the document that part of the image and no more: the photo
+    is cropped to it and the page is its size plus the margin. Traces
+    are not cut at its edge; what lies outside falls off the page.
     """
     project = source.project
     path = source.path or "drawing"
@@ -512,6 +537,15 @@ def export_svg_source(source, out_path=None, embed_image=None, filled=False,
         raise JobError("nothing to export: no traced objects, and the "
                        "image is not being embedded")
 
+    size_mm = source.size_mm
+    if region_px is not None:
+        region_px = _clamped_region(project, region_px)
+        mpp = project.calibration.mm_per_pixel
+        size_mm = ((region_px[2] - region_px[0]) * mpp
+                   + 2.0 * project.margin_mm,
+                   (region_px[3] - region_px[1]) * mpp
+                   + 2.0 * project.margin_mm)
+
     if out_path is None:
         out_path = os.path.join(os.path.dirname(path) or ".",
                                 source.base_name + ".svg")
@@ -521,7 +555,8 @@ def export_svg_source(source, out_path=None, embed_image=None, filled=False,
         text = svg_export.build_svg(
             project, image_bgr=source.image_bgr if embed_image else None,
             embed_photo=embed_image, downscale_max=downscale_max,
-            filled=filled, inkscape=inkscape, annotations=annotations)
+            filled=filled, inkscape=inkscape, annotations=annotations,
+            region_px=region_px)
     except svg_export.ExportError as exc:
         raise JobError(str(exc))
 
@@ -533,7 +568,7 @@ def export_svg_source(source, out_path=None, embed_image=None, filled=False,
             fh.write(text)
     except (IOError, OSError) as exc:
         raise JobError("cannot write %s: %s" % (out_path, exc))
-    return ExportResult(out_path, source.size_mm, len(project.objects),
+    return ExportResult(out_path, size_mm, len(project.objects),
                         len(text.encode("utf-8")))
 
 
